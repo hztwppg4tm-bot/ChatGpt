@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stormforge Royale</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Inter:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="badge live-pill">14 Builders Ready</div>
+        <nav class="nav-actions">
+          <button class="tab-btn">Account</button>
+          <button class="tab-btn">Achievements</button>
+          <div class="brand-stack">
+            <span class="brand-title">Stormforge</span>
+            <span class="brand-subtitle">Royale</span>
+          </div>
+          <button class="tab-btn">Locker</button>
+          <button class="tab-btn active">Shop</button>
+          <button class="currency-pill">⚡ 5</button>
+        </nav>
+        <button class="tab-btn signout">Sign Out</button>
+      </header>
+
+      <main class="layout">
+        <aside class="sidebar left-sidebar">
+          <button class="party-btn">➕ Create Party</button>
+          <button class="party-btn secondary">👥 Join Party</button>
+          <div class="promo-card tall">
+            <h3>Season Challenges</h3>
+            <p>Survive 3 storm phases, open crates, and outbuild the bots.</p>
+            <ul>
+              <li>Top 5 Finish</li>
+              <li>Eliminate 4 Rivals</li>
+              <li>Place 6 Walls</li>
+            </ul>
+          </div>
+        </aside>
+
+        <section class="stage-frame">
+          <canvas id="gameCanvas" width="1280" height="720" aria-label="Stormforge Royale game area"></canvas>
+
+          <div class="menu-overlay" id="menuOverlay">
+            <div class="floating-card notification-card">
+              <p class="eyebrow">Ready to play?</p>
+              <h1>Drop into a top-down battle royale.</h1>
+              <p>
+                Explore the island, loot supply crates, build cover, and outlast the storm in this
+                original browser prototype inspired by arcade battle royale games.
+              </p>
+            </div>
+
+            <div class="mode-panel">
+              <div class="player-banner">
+                <span>Hey! Lone Builder</span>
+                <span id="statusText">Waiting in lobby</span>
+              </div>
+              <button id="playButton" class="play-button">Play</button>
+              <div class="mode-grid">
+                <button class="mode-button selected" data-mode="solo">Solo</button>
+                <button class="mode-button" data-mode="duos">Duos</button>
+                <button class="mode-button" data-mode="squad">Squad</button>
+              </div>
+              <div class="hud-strip">
+                <div>
+                  <span class="strip-label">Next reset</span>
+                  <strong>10:20:14:53</strong>
+                </div>
+                <div>
+                  <span class="strip-label">Pass tier</span>
+                  <strong>22</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="floating-card tips-card">
+              <h3>Controls</h3>
+              <ul>
+                <li><strong>WASD</strong> move</li>
+                <li><strong>Mouse</strong> aim</li>
+                <li><strong>Click / Space</strong> shoot</li>
+                <li><strong>E</strong> place a wall</li>
+                <li><strong>R</strong> restart match</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="hud">
+            <div class="hud-card">
+              <span class="hud-label">Health</span>
+              <strong id="healthValue">100</strong>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Shield</span>
+              <strong id="shieldValue">0</strong>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Ammo</span>
+              <strong id="ammoValue">30</strong>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Wood</span>
+              <strong id="woodValue">3</strong>
+            </div>
+            <div class="hud-card accent">
+              <span class="hud-label">Players Left</span>
+              <strong id="playersValue">16</strong>
+            </div>
+          </div>
+
+          <div class="event-feed" id="eventFeed"></div>
+        </section>
+
+        <aside class="sidebar right-sidebar">
+          <div class="promo-card compact">
+            <h3>Daily Rotation</h3>
+            <p>Starter rifle • burst blaster • shield fizz • wood pack</p>
+          </div>
+          <div class="promo-card video-card">
+            <h3>Featured Mode</h3>
+            <p>Storm Rush</p>
+            <span>Fast circles, more loot, all action.</span>
+          </div>
+          <div class="promo-card compact">
+            <h3>Patch Notes</h3>
+            <p>v1.0.0 prototype: bots, loot, building, shrinking storm, and a menu inspired by the reference image.</p>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
