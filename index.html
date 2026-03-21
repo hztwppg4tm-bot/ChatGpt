@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stormforge Royale</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Inter:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="badge live-pill" id="populationBadge">Connecting...</div>
+        <nav class="nav-actions">
+          <button class="tab-btn">Account</button>
+          <button class="tab-btn">Achievements</button>
+          <div class="brand-stack">
+            <span class="brand-title">Stormforge</span>
+            <span class="brand-subtitle">Royale</span>
+          </div>
+          <button class="tab-btn" id="lockerToggle">Locker</button>
+          <button class="tab-btn active">Multiplayer</button>
+          <button class="currency-pill">⚡ Alpha</button>
+        </nav>
+        <button class="tab-btn signout" id="connectButton">Reconnect</button>
+      </header>
+
+      <main class="layout">
+        <aside class="sidebar left-sidebar">
+          <button class="party-btn">🌐 Public Lobby</button>
+          <button class="party-btn secondary">🎮 Live Multiplayer</button>
+          <div class="promo-card tall">
+            <h3>Builder Notes</h3>
+            <p>Grid map, simple cosmetics, and editable building definitions.</p>
+            <ul>
+              <li>One default skin</li>
+              <li>One default pickaxe</li>
+              <li>Config-driven structures</li>
+              <li>Server-authoritative multiplayer</li>
+            </ul>
+          </div>
+        </aside>
+
+        <section class="stage-frame">
+          <canvas id="gameCanvas" width="1280" height="720" aria-label="Stormforge Royale game area"></canvas>
+
+          <div class="menu-overlay" id="menuOverlay">
+            <div class="floating-card notification-card">
+              <p class="eyebrow">Original prototype</p>
+              <h1>Jump into a live 2D top-down battle royale.</h1>
+              <p>
+                This version uses a clear grid-based map, simple default cosmetics, a future-ready locker,
+                configurable world buildings, and a small real-time multiplayer server.
+              </p>
+            </div>
+
+            <div class="mode-panel">
+              <div class="player-banner">
+                <span>Lobby Status</span>
+                <span id="statusText">Waiting for server</span>
+              </div>
+              <button id="playButton" class="play-button">Deploy</button>
+              <div class="mode-grid">
+                <button class="mode-button selected" data-mode="solo">Solo</button>
+                <button class="mode-button" data-mode="duos">Duos</button>
+                <button class="mode-button" data-mode="squad">Squad</button>
+              </div>
+              <div class="hud-strip">
+                <div>
+                  <span class="strip-label">Build Piece</span>
+                  <strong id="selectedBuildLabel">Wood Wall</strong>
+                </div>
+                <div>
+                  <span class="strip-label">Server</span>
+                  <strong>Realtime</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="floating-card tips-card">
+              <h3>Controls</h3>
+              <ul>
+                <li><strong>WASD</strong> move</li>
+                <li><strong>Mouse</strong> aim</li>
+                <li><strong>Click / Space</strong> shoot</li>
+                <li><strong>E</strong> place build</li>
+                <li><strong>L</strong> open locker</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="locker-panel hidden" id="lockerPanel">
+            <div class="locker-header">
+              <h2>Locker</h2>
+              <button class="tab-btn" id="lockerClose">Close</button>
+            </div>
+            <p class="locker-copy">
+              Cosmetics and build pieces are data-driven so you can add new skins, pickaxes, and structures later.
+            </p>
+            <div class="locker-columns">
+              <section>
+                <h3>Skins</h3>
+                <div id="skinList" class="locker-list"></div>
+              </section>
+              <section>
+                <h3>Pickaxes</h3>
+                <div id="pickaxeList" class="locker-list"></div>
+              </section>
+              <section>
+                <h3>Build Pieces</h3>
+                <div id="buildList" class="locker-list"></div>
+              </section>
+            </div>
+          </div>
+
+          <div class="hud">
+            <div class="hud-card"><span class="hud-label">Health</span><strong id="healthValue">100</strong></div>
+            <div class="hud-card"><span class="hud-label">Shield</span><strong id="shieldValue">0</strong></div>
+            <div class="hud-card"><span class="hud-label">Ammo</span><strong id="ammoValue">30</strong></div>
+            <div class="hud-card"><span class="hud-label">Wood</span><strong id="woodValue">4</strong></div>
+            <div class="hud-card accent"><span class="hud-label">Players Left</span><strong id="playersValue">0</strong></div>
+          </div>
+
+          <div class="event-feed" id="eventFeed"></div>
+        </section>
+
+        <aside class="sidebar right-sidebar">
+          <div class="promo-card compact">
+            <h3>Locker Ready</h3>
+            <p>Default skin + default pickaxe now. Add more by editing <code>content.js</code>.</p>
+          </div>
+          <div class="promo-card video-card">
+            <h3>Map Style</h3>
+            <p>Strong square grid, simple POIs, readable walls, and clean colors.</p>
+          </div>
+          <div class="promo-card compact">
+            <h3>Multiplayer</h3>
+            <p>Runs through a lightweight Node multiplayer server so multiple browser tabs can join the same match.</p>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
