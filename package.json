@@ -1,0 +1,11 @@
+{
+  "name": "stormforge-royale",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multiplayer-ready top-down battle royale prototype with configurable cosmetics and structures.",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check content.js && node --check game.js"
+  }
+}

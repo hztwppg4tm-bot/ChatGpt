@@ -15,7 +15,7 @@
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <div class="badge live-pill">14 Builders Ready</div>
+        <div class="badge live-pill" id="populationBadge">Connecting...</div>
         <nav class="nav-actions">
           <button class="tab-btn">Account</button>
           <button class="tab-btn">Achievements</button>
@@ -23,24 +23,25 @@
             <span class="brand-title">Stormforge</span>
             <span class="brand-subtitle">Royale</span>
           </div>
-          <button class="tab-btn">Locker</button>
-          <button class="tab-btn active">Shop</button>
-          <button class="currency-pill">⚡ 5</button>
+          <button class="tab-btn" id="lockerToggle">Locker</button>
+          <button class="tab-btn active">Multiplayer</button>
+          <button class="currency-pill">⚡ Alpha</button>
         </nav>
-        <button class="tab-btn signout">Sign Out</button>
+        <button class="tab-btn signout" id="connectButton">Reconnect</button>
       </header>
 
       <main class="layout">
         <aside class="sidebar left-sidebar">
-          <button class="party-btn">➕ Create Party</button>
-          <button class="party-btn secondary">👥 Join Party</button>
+          <button class="party-btn">🌐 Public Lobby</button>
+          <button class="party-btn secondary">🎮 Live Multiplayer</button>
           <div class="promo-card tall">
-            <h3>Season Challenges</h3>
-            <p>Survive 3 storm phases, open crates, and outbuild the bots.</p>
+            <h3>Builder Notes</h3>
+            <p>Grid map, simple cosmetics, and editable building definitions.</p>
             <ul>
-              <li>Top 5 Finish</li>
-              <li>Eliminate 4 Rivals</li>
-              <li>Place 6 Walls</li>
+              <li>One default skin</li>
+              <li>One default pickaxe</li>
+              <li>Config-driven structures</li>
+              <li>Server-authoritative multiplayer</li>
             </ul>
           </div>
         </aside>
@@ -50,20 +51,20 @@
 
           <div class="menu-overlay" id="menuOverlay">
             <div class="floating-card notification-card">
-              <p class="eyebrow">Ready to play?</p>
-              <h1>Drop into a top-down battle royale.</h1>
+              <p class="eyebrow">Original prototype</p>
+              <h1>Jump into a live 2D top-down battle royale.</h1>
               <p>
-                Explore the island, loot supply crates, build cover, and outlast the storm in this
-                original browser prototype inspired by arcade battle royale games.
+                This version uses a clear grid-based map, simple default cosmetics, a future-ready locker,
+                configurable world buildings, and a small real-time multiplayer server.
               </p>
             </div>
 
             <div class="mode-panel">
               <div class="player-banner">
-                <span>Hey! Lone Builder</span>
-                <span id="statusText">Waiting in lobby</span>
+                <span>Lobby Status</span>
+                <span id="statusText">Waiting for server</span>
               </div>
-              <button id="playButton" class="play-button">Play</button>
+              <button id="playButton" class="play-button">Deploy</button>
               <div class="mode-grid">
                 <button class="mode-button selected" data-mode="solo">Solo</button>
                 <button class="mode-button" data-mode="duos">Duos</button>
@@ -71,12 +72,12 @@
               </div>
               <div class="hud-strip">
                 <div>
-                  <span class="strip-label">Next reset</span>
-                  <strong>10:20:14:53</strong>
+                  <span class="strip-label">Build Piece</span>
+                  <strong id="selectedBuildLabel">Wood Wall</strong>
                 </div>
                 <div>
-                  <span class="strip-label">Pass tier</span>
-                  <strong>22</strong>
+                  <span class="strip-label">Server</span>
+                  <strong>Realtime</strong>
                 </div>
               </div>
             </div>
@@ -87,33 +88,42 @@
                 <li><strong>WASD</strong> move</li>
                 <li><strong>Mouse</strong> aim</li>
                 <li><strong>Click / Space</strong> shoot</li>
-                <li><strong>E</strong> place a wall</li>
-                <li><strong>R</strong> restart match</li>
+                <li><strong>E</strong> place build</li>
+                <li><strong>L</strong> open locker</li>
               </ul>
             </div>
           </div>
 
+          <div class="locker-panel hidden" id="lockerPanel">
+            <div class="locker-header">
+              <h2>Locker</h2>
+              <button class="tab-btn" id="lockerClose">Close</button>
+            </div>
+            <p class="locker-copy">
+              Cosmetics and build pieces are data-driven so you can add new skins, pickaxes, and structures later.
+            </p>
+            <div class="locker-columns">
+              <section>
+                <h3>Skins</h3>
+                <div id="skinList" class="locker-list"></div>
+              </section>
+              <section>
+                <h3>Pickaxes</h3>
+                <div id="pickaxeList" class="locker-list"></div>
+              </section>
+              <section>
+                <h3>Build Pieces</h3>
+                <div id="buildList" class="locker-list"></div>
+              </section>
+            </div>
+          </div>
+
           <div class="hud">
-            <div class="hud-card">
-              <span class="hud-label">Health</span>
-              <strong id="healthValue">100</strong>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Shield</span>
-              <strong id="shieldValue">0</strong>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Ammo</span>
-              <strong id="ammoValue">30</strong>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Wood</span>
-              <strong id="woodValue">3</strong>
-            </div>
-            <div class="hud-card accent">
-              <span class="hud-label">Players Left</span>
-              <strong id="playersValue">16</strong>
-            </div>
+            <div class="hud-card"><span class="hud-label">Health</span><strong id="healthValue">100</strong></div>
+            <div class="hud-card"><span class="hud-label">Shield</span><strong id="shieldValue">0</strong></div>
+            <div class="hud-card"><span class="hud-label">Ammo</span><strong id="ammoValue">30</strong></div>
+            <div class="hud-card"><span class="hud-label">Wood</span><strong id="woodValue">4</strong></div>
+            <div class="hud-card accent"><span class="hud-label">Players Left</span><strong id="playersValue">0</strong></div>
           </div>
 
           <div class="event-feed" id="eventFeed"></div>
@@ -121,17 +131,16 @@
 
         <aside class="sidebar right-sidebar">
           <div class="promo-card compact">
-            <h3>Daily Rotation</h3>
-            <p>Starter rifle • burst blaster • shield fizz • wood pack</p>
+            <h3>Locker Ready</h3>
+            <p>Default skin + default pickaxe now. Add more by editing <code>content.js</code>.</p>
           </div>
           <div class="promo-card video-card">
-            <h3>Featured Mode</h3>
-            <p>Storm Rush</p>
-            <span>Fast circles, more loot, all action.</span>
+            <h3>Map Style</h3>
+            <p>Strong square grid, simple POIs, readable walls, and clean colors.</p>
           </div>
           <div class="promo-card compact">
-            <h3>Patch Notes</h3>
-            <p>v1.0.0 prototype: bots, loot, building, shrinking storm, and a menu inspired by the reference image.</p>
+            <h3>Multiplayer</h3>
+            <p>Runs through a lightweight Node multiplayer server so multiple browser tabs can join the same match.</p>
           </div>
         </aside>
       </main>

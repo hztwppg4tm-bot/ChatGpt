@@ -1,443 +1,277 @@
+import { CONTENT } from './content.js';
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
-const menuOverlay = document.getElementById('menuOverlay');
-const playButton = document.getElementById('playButton');
-const healthValue = document.getElementById('healthValue');
-const shieldValue = document.getElementById('shieldValue');
-const ammoValue = document.getElementById('ammoValue');
-const woodValue = document.getElementById('woodValue');
-const playersValue = document.getElementById('playersValue');
-const statusText = document.getElementById('statusText');
-const eventFeed = document.getElementById('eventFeed');
+const ui = {
+  menuOverlay: document.getElementById('menuOverlay'),
+  lockerPanel: document.getElementById('lockerPanel'),
+  playButton: document.getElementById('playButton'),
+  lockerToggle: document.getElementById('lockerToggle'),
+  lockerClose: document.getElementById('lockerClose'),
+  connectButton: document.getElementById('connectButton'),
+  statusText: document.getElementById('statusText'),
+  populationBadge: document.getElementById('populationBadge'),
+  healthValue: document.getElementById('healthValue'),
+  shieldValue: document.getElementById('shieldValue'),
+  ammoValue: document.getElementById('ammoValue'),
+  woodValue: document.getElementById('woodValue'),
+  playersValue: document.getElementById('playersValue'),
+  selectedBuildLabel: document.getElementById('selectedBuildLabel'),
+  eventFeed: document.getElementById('eventFeed'),
+  skinList: document.getElementById('skinList'),
+  pickaxeList: document.getElementById('pickaxeList'),
+  buildList: document.getElementById('buildList'),
+};
 
-const WORLD = { width: 2200, height: 2200 };
-const keys = new Set();
-const pointer = { x: canvas.width / 2, y: canvas.height / 2, down: false };
-let mode = 'solo';
-let gameState;
-let lastTime = 0;
+const input = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  shooting: false,
+  angle: 0,
+  build: false,
+  requestedMode: 'solo',
+};
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const rand = (min, max) => Math.random() * (max - min) + min;
-const randInt = (min, max) => Math.floor(rand(min, max + 1));
-const angleTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const locker = {
+  skinId: CONTENT.cosmetics.skins[0].id,
+  pickaxeId: CONTENT.cosmetics.pickaxes[0].id,
+  buildId: CONTENT.buildingPieces[0].id,
+};
 
-function pushFeed(message) {
-  const item = document.createElement('div');
-  item.className = 'feed-item';
-  item.textContent = message;
-  eventFeed.prepend(item);
-  while (eventFeed.children.length > 5) {
-    eventFeed.lastChild.remove();
-  }
-}
+const state = {
+  events: null,
+  connected: false,
+  playerId: null,
+  serverState: null,
+  feed: [],
+};
 
-function circleCollidesWall(circle, wall) {
-  const nearestX = clamp(circle.x, wall.x, wall.x + wall.w);
-  const nearestY = clamp(circle.y, wall.y, wall.y + wall.h);
-  return Math.hypot(circle.x - nearestX, circle.y - nearestY) < circle.radius;
-}
+const pointer = { x: canvas.width / 2, y: canvas.height / 2 };
 
-function makePlayer() {
-  return {
-    type: 'player',
-    x: WORLD.width / 2,
-    y: WORLD.height / 2,
-    radius: 20,
-    color: '#f0c55b',
-    speed: 240,
-    angle: 0,
-    health: 100,
-    shield: 0,
-    ammo: 30,
-    reloadTimer: 0,
-    shootCooldown: 0,
-    alive: true,
-    wood: 3,
-    eliminations: 0,
-  };
-}
+function connect() {
+  disconnect(true);
+  state.connected = false;
+  state.playerId = null;
+  state.serverState = null;
+  ui.statusText.textContent = 'Connecting...';
 
-function makeBot(index) {
-  return {
-    type: 'bot',
-    name: `Bot ${index + 1}`,
-    x: rand(160, WORLD.width - 160),
-    y: rand(160, WORLD.height - 160),
-    radius: 18,
-    speed: rand(120, 170),
-    color: ['#7dd3fc', '#fca5a5', '#c4b5fd', '#86efac'][index % 4],
-    health: 100,
-    shield: 0,
-    ammo: randInt(14, 30),
-    reloadTimer: rand(0.2, 1.4),
-    shootCooldown: rand(0, 0.7),
-    angle: 0,
-    alive: true,
-    changeDirTimer: 0,
-    target: { x: rand(0, WORLD.width), y: rand(0, WORLD.height) },
-  };
-}
+  fetch('/api/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: input.requestedMode }),
+  })
+    .then((response) => response.json())
+    .then((payload) => {
+      state.playerId = payload.playerId;
+      state.feed = [payload.message];
+      state.connected = true;
+      ui.statusText.textContent = 'Connected to multiplayer server';
+      renderLocker();
+      sendLocker();
 
-function makeLoot(kind, x, y) {
-  return { kind, x, y, radius: 14, pulse: Math.random() * Math.PI * 2 };
-}
-
-function makeWall(x, y) {
-  return {
-    x: clamp(x - 30, 30, WORLD.width - 90),
-    y: clamp(y - 18, 30, WORLD.height - 54),
-    w: 60,
-    h: 36,
-    health: 120,
-  };
-}
-
-function spawnGame() {
-  const player = makePlayer();
-  const botCount = mode === 'solo' ? 15 : mode === 'duos' ? 18 : 21;
-  const bots = Array.from({ length: botCount }, (_, i) => makeBot(i));
-  const loot = [];
-
-  for (let i = 0; i < 30; i += 1) {
-    const roll = i % 4;
-    const kind = roll === 0 ? 'ammo' : roll === 1 ? 'shield' : roll === 2 ? 'medkit' : 'wood';
-    loot.push(makeLoot(kind, rand(120, WORLD.width - 120), rand(120, WORLD.height - 120)));
-  }
-
-  gameState = {
-    player,
-    bots,
-    bullets: [],
-    loot,
-    walls: [],
-    storm: {
-      x: WORLD.width / 2,
-      y: WORLD.height / 2,
-      radius: 1050,
-      targetRadius: 240,
-      dps: 8,
-    },
-    started: true,
-    over: false,
-    winner: '',
-    buildCooldown: 0,
-    crateSpawns: 0,
-  };
-
-  menuOverlay.classList.add('hidden');
-  statusText.textContent = `${mode.toUpperCase()} match live`;
-  pushFeed('Match started. Loot fast and stay inside the storm!');
-  syncHud();
-}
-
-function emitBullet(shooter, angle, speed = 580) {
-  gameState.bullets.push({
-    owner: shooter.type,
-    source: shooter,
-    x: shooter.x + Math.cos(angle) * (shooter.radius + 12),
-    y: shooter.y + Math.sin(angle) * (shooter.radius + 12),
-    vx: Math.cos(angle) * speed,
-    vy: Math.sin(angle) * speed,
-    radius: 5,
-    damage: shooter.type === 'player' ? 25 : 14,
-    ttl: 1.3,
-  });
-}
-
-function placeWall() {
-  if (!gameState || !gameState.started || gameState.over) return;
-  if (gameState.buildCooldown > 0 || gameState.player.wood <= 0) return;
-  const player = gameState.player;
-  const x = player.x + Math.cos(player.angle) * 62;
-  const y = player.y + Math.sin(player.angle) * 62;
-  gameState.walls.push(makeWall(x, y));
-  gameState.player.wood -= 1;
-  gameState.buildCooldown = 0.5;
-  pushFeed('Placed a cover wall.');
-  syncHud();
-}
-
-function restartToMenu(message = 'Lobby reset.') {
-  statusText.textContent = message;
-  menuOverlay.classList.remove('hidden');
-}
-
-function syncHud() {
-  if (!gameState) return;
-  const { player, bots } = gameState;
-  healthValue.textContent = Math.max(0, Math.ceil(player.health));
-  shieldValue.textContent = Math.max(0, Math.ceil(player.shield));
-  ammoValue.textContent = player.ammo;
-  woodValue.textContent = player.wood;
-  playersValue.textContent = 1 + bots.filter((bot) => bot.alive).length;
-}
-
-function takeDamage(target, amount, attackerLabel) {
-  if (!target.alive) return;
-  let remaining = amount;
-  if (target.shield > 0) {
-    const absorbed = Math.min(target.shield, remaining);
-    target.shield -= absorbed;
-    remaining -= absorbed;
-  }
-  if (remaining > 0) {
-    target.health -= remaining;
-  }
-  if (target.health <= 0) {
-    target.alive = false;
-    if (target.type === 'player') {
-      gameState.over = true;
-      gameState.winner = attackerLabel;
-      statusText.textContent = `Eliminated by ${attackerLabel}`;
-      menuOverlay.classList.remove('hidden');
-      pushFeed(`You were eliminated by ${attackerLabel}. Press Play to try again.`);
-    } else {
-      pushFeed(`${attackerLabel} eliminated ${target.name}.`);
-      gameState.player.eliminations += attackerLabel === 'You' ? 1 : 0;
-      gameState.loot.push(makeLoot('ammo', target.x + 12, target.y));
-      gameState.loot.push(makeLoot('wood', target.x - 12, target.y + 8));
-      if (gameState.bots.filter((bot) => bot.alive).length === 0) {
-        gameState.over = true;
-        gameState.winner = 'You';
-        statusText.textContent = 'Victory Royale-ish!';
-        menuOverlay.classList.remove('hidden');
-        pushFeed('You won the match! Press Play to drop again.');
-      }
-    }
-  }
-  syncHud();
-}
-
-function collectLoot() {
-  const player = gameState.player;
-  gameState.loot = gameState.loot.filter((item) => {
-    item.pulse += 0.08;
-    if (distance(player, item) > player.radius + item.radius + 8) return true;
-
-    if (item.kind === 'ammo') player.ammo += 10;
-    if (item.kind === 'shield') player.shield = Math.min(100, player.shield + 25);
-    if (item.kind === 'medkit') player.health = Math.min(100, player.health + 30);
-    if (item.kind === 'wood') player.wood += 1;
-    pushFeed(`Collected ${item.kind}.`);
-    syncHud();
-    return false;
-  });
-}
-
-function updatePlayer(dt) {
-  const player = gameState.player;
-  if (!player.alive) return;
-
-  let moveX = 0;
-  let moveY = 0;
-  if (keys.has('w')) moveY -= 1;
-  if (keys.has('s')) moveY += 1;
-  if (keys.has('a')) moveX -= 1;
-  if (keys.has('d')) moveX += 1;
-
-  const magnitude = Math.hypot(moveX, moveY) || 1;
-  const nextX = player.x + (moveX / magnitude) * player.speed * dt;
-  const nextY = player.y + (moveY / magnitude) * player.speed * dt;
-  const candidate = { x: nextX, y: nextY, radius: player.radius };
-
-  if (!gameState.walls.some((wall) => circleCollidesWall(candidate, wall))) {
-    player.x = clamp(nextX, player.radius, WORLD.width - player.radius);
-    player.y = clamp(nextY, player.radius, WORLD.height - player.radius);
-  }
-
-  const worldMouse = screenToWorld(pointer.x, pointer.y);
-  player.angle = angleTo(player, worldMouse);
-  player.shootCooldown = Math.max(0, player.shootCooldown - dt);
-  player.reloadTimer = Math.max(0, player.reloadTimer - dt);
-
-  const wantsShoot = pointer.down || keys.has(' ');
-  if (wantsShoot && player.shootCooldown === 0 && player.ammo > 0 && !gameState.over) {
-    emitBullet(player, player.angle);
-    player.ammo -= 1;
-    player.shootCooldown = 0.18;
-    syncHud();
-  }
-
-  if (player.ammo === 0 && player.reloadTimer === 0) {
-    player.reloadTimer = 1.2;
-    setTimeout(() => {
-      if (gameState?.player) {
-        gameState.player.ammo = 30;
-        syncHud();
-        pushFeed('Reloaded your rifle.');
-      }
-    }, 1200);
-  }
-
-  collectLoot();
-}
-
-function updateBots(dt) {
-  const livingBots = gameState.bots.filter((bot) => bot.alive);
-  for (const bot of livingBots) {
-    bot.changeDirTimer -= dt;
-    bot.shootCooldown = Math.max(0, bot.shootCooldown - dt);
-
-    const distToPlayer = distance(bot, gameState.player);
-    if (distToPlayer < 360 && gameState.player.alive) {
-      bot.angle = angleTo(bot, gameState.player);
-      bot.target.x = gameState.player.x;
-      bot.target.y = gameState.player.y;
-      if (bot.shootCooldown === 0 && bot.ammo > 0) {
-        emitBullet(bot, bot.angle, 460);
-        bot.ammo -= 1;
-        bot.shootCooldown = rand(0.65, 1.05);
-      }
-    } else if (bot.changeDirTimer <= 0) {
-      bot.changeDirTimer = rand(0.8, 2.4);
-      bot.target = { x: rand(60, WORLD.width - 60), y: rand(60, WORLD.height - 60) };
-    }
-
-    const angle = angleTo(bot, bot.target);
-    const nextX = bot.x + Math.cos(angle) * bot.speed * dt;
-    const nextY = bot.y + Math.sin(angle) * bot.speed * dt;
-    const candidate = { x: nextX, y: nextY, radius: bot.radius };
-
-    if (!gameState.walls.some((wall) => circleCollidesWall(candidate, wall))) {
-      bot.x = clamp(nextX, bot.radius, WORLD.width - bot.radius);
-      bot.y = clamp(nextY, bot.radius, WORLD.height - bot.radius);
-    }
-
-    for (const item of gameState.loot) {
-      if (distance(bot, item) < bot.radius + item.radius + 4) {
-        if (item.kind === 'shield') bot.shield = Math.min(50, bot.shield + 20);
-        if (item.kind === 'medkit') bot.health = Math.min(100, bot.health + 18);
-      }
-    }
-  }
-}
-
-function updateBullets(dt) {
-  gameState.bullets = gameState.bullets.filter((bullet) => {
-    bullet.x += bullet.vx * dt;
-    bullet.y += bullet.vy * dt;
-    bullet.ttl -= dt;
-
-    if (
-      bullet.ttl <= 0 ||
-      bullet.x < -20 ||
-      bullet.y < -20 ||
-      bullet.x > WORLD.width + 20 ||
-      bullet.y > WORLD.height + 20
-    ) {
-      return false;
-    }
-
-    for (const wall of gameState.walls) {
-      if (
-        bullet.x > wall.x &&
-        bullet.x < wall.x + wall.w &&
-        bullet.y > wall.y &&
-        bullet.y < wall.y + wall.h
-      ) {
-        wall.health -= bullet.damage;
-        return false;
-      }
-    }
-
-    if (bullet.owner === 'player') {
-      for (const bot of gameState.bots) {
-        if (bot.alive && distance(bullet, bot) < bot.radius + bullet.radius) {
-          takeDamage(bot, bullet.damage, 'You');
-          return false;
+      const events = new EventSource(`/api/events?playerId=${payload.playerId}`);
+      state.events = events;
+      events.onmessage = (event) => {
+        const nextState = JSON.parse(event.data);
+        if (nextState.type === 'state') {
+          state.serverState = nextState;
+          state.feed = nextState.feed;
+          updateHud();
+          updateEventFeed();
         }
-      }
-    } else if (gameState.player.alive && distance(bullet, gameState.player) < gameState.player.radius + bullet.radius) {
-      takeDamage(gameState.player, bullet.damage, bullet.source.name ?? 'a bot');
-      return false;
-    }
-
-    return true;
-  });
-
-  gameState.walls = gameState.walls.filter((wall) => wall.health > 0);
+      };
+      events.onerror = () => {
+        ui.statusText.textContent = 'Connection dropped - press reconnect';
+      };
+    })
+    .catch(() => {
+      ui.statusText.textContent = 'Unable to join server';
+    });
 }
 
-function updateStorm(dt) {
-  const storm = gameState.storm;
-  storm.radius = Math.max(storm.targetRadius, storm.radius - 7 * dt);
+function disconnect(notifyServer = true) {
+  if (notifyServer && state.playerId) {
+    fetch('/api/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: state.playerId }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+  if (state.events) {
+    state.events.close();
+    state.events = null;
+  }
+}
 
-  const everyone = [gameState.player, ...gameState.bots.filter((bot) => bot.alive)];
-  for (const entity of everyone) {
-    const dist = distance(entity, storm);
-    if (dist > storm.radius) {
-      takeDamage(entity, storm.dps * dt, 'the storm');
-    }
+function send(type, payload = {}) {
+  if (!state.connected || !state.playerId) return;
+  fetch(`/api/${type}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId: state.playerId, ...payload }),
+  }).catch(() => {});
+}
+function sendInput() {
+  send('input', { input });
+}
+
+function sendLocker() {
+  send('locker', locker);
+}
+
+function toggleLocker(force) {
+  const shouldOpen = typeof force === 'boolean' ? force : ui.lockerPanel.classList.contains('hidden');
+  ui.lockerPanel.classList.toggle('hidden', !shouldOpen);
+}
+
+function renderLocker() {
+  renderLockerList(ui.skinList, CONTENT.cosmetics.skins, locker.skinId, (skin) => {
+    locker.skinId = skin.id;
+    sendLocker();
+    renderLocker();
+  }, (skin) => `${skin.name} · default starter skin`);
+
+  renderLockerList(ui.pickaxeList, CONTENT.cosmetics.pickaxes, locker.pickaxeId, (pickaxe) => {
+    locker.pickaxeId = pickaxe.id;
+    sendLocker();
+    renderLocker();
+  }, (pickaxe) => `${pickaxe.name} · default starter tool`);
+
+  renderLockerList(ui.buildList, CONTENT.buildingPieces, locker.buildId, (piece) => {
+    locker.buildId = piece.id;
+    ui.selectedBuildLabel.textContent = piece.name;
+    sendLocker();
+    renderLocker();
+  }, (piece) => `${piece.name} · ${piece.cost} wood · ${piece.health} hp`);
+}
+
+function renderLockerList(container, items, selectedId, onSelect, subtitle) {
+  container.innerHTML = '';
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.className = `locker-item ${item.id === selectedId ? 'active' : ''}`;
+    button.innerHTML = `<span>${item.name}</span><small>${subtitle(item)}</small>`;
+    button.addEventListener('click', () => onSelect(item));
+    container.appendChild(button);
+  }
+}
+
+function updateHud() {
+  if (!state.serverState) return;
+  const players = state.serverState.players;
+  const me = players.find((player) => player.id === state.playerId);
+  const aliveCount = players.filter((player) => player.alive).length + state.serverState.bots.filter((bot) => bot.alive).length;
+  ui.populationBadge.textContent = `${players.length} Builders Online`;
+  ui.playersValue.textContent = aliveCount;
+
+  if (!me) return;
+  ui.healthValue.textContent = Math.ceil(me.health);
+  ui.shieldValue.textContent = Math.ceil(me.shield);
+  ui.ammoValue.textContent = me.ammo;
+  ui.woodValue.textContent = me.wood;
+  ui.statusText.textContent = me.alive ? `${me.teamMode.toUpperCase()} deployed` : `Respawn in ${me.respawnTimer.toFixed(1)}s`;
+  ui.selectedBuildLabel.textContent = CONTENT.buildingPieces.find((piece) => piece.id === me.buildId)?.name ?? CONTENT.buildingPieces[0].name;
+}
+
+function updateEventFeed() {
+  ui.eventFeed.innerHTML = '';
+  for (const message of state.feed.slice(0, 6)) {
+    const item = document.createElement('div');
+    item.className = 'feed-item';
+    item.textContent = message;
+    ui.eventFeed.appendChild(item);
   }
 }
 
 function screenToWorld(screenX, screenY) {
-  const camX = clamp(gameState.player.x - canvas.width / 2, 0, WORLD.width - canvas.width);
-  const camY = clamp(gameState.player.y - canvas.height / 2, 0, WORLD.height - canvas.height);
+  const me = getLocalPlayer();
+  if (!me) return { x: screenX, y: screenY };
+  const camX = clamp(me.x - canvas.width / 2, 0, CONTENT.rules.worldWidth - canvas.width);
+  const camY = clamp(me.y - canvas.height / 2, 0, CONTENT.rules.worldHeight - canvas.height);
   return { x: camX + screenX, y: camY + screenY };
 }
 
-function drawWorld() {
-  const player = gameState.player;
-  const camX = clamp(player.x - canvas.width / 2, 0, WORLD.width - canvas.width);
-  const camY = clamp(player.y - canvas.height / 2, 0, WORLD.height - canvas.height);
+function getCamera() {
+  const me = getLocalPlayer();
+  if (!me) return { x: 0, y: 0 };
+  return {
+    x: clamp(me.x - canvas.width / 2, 0, CONTENT.rules.worldWidth - canvas.width),
+    y: clamp(me.y - canvas.height / 2, 0, CONTENT.rules.worldHeight - canvas.height),
+  };
+}
 
+function getLocalPlayer() {
+  return state.serverState?.players.find((player) => player.id === state.playerId);
+}
+
+function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawGridBackdrop();
+  if (!state.serverState) {
+    drawSplashText('Connecting to server...');
+    requestAnimationFrame(draw);
+    return;
+  }
+
+  const camera = getCamera();
   ctx.save();
-  ctx.translate(-camX, -camY);
-
-  drawMap();
-  drawStorm();
-  drawLoot();
-  drawWalls();
-  drawEntities();
-  drawBullets();
-
+  ctx.translate(-camera.x, -camera.y);
+  drawTerrain();
+  drawStorm(state.serverState.storm);
+  drawStructures(state.serverState.structures);
+  drawBuilds(state.serverState.builds);
+  drawPickups(state.serverState.pickups);
+  drawPlayers(state.serverState.players);
+  drawBots(state.serverState.bots);
+  drawBullets(state.serverState.bullets);
   ctx.restore();
   drawCrosshair();
+  requestAnimationFrame(draw);
 }
 
-function drawMap() {
-  ctx.fillStyle = '#356720';
-  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+function drawGridBackdrop() {
+  ctx.fillStyle = '#2e5f1c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
 
-  ctx.strokeStyle = 'rgba(10, 40, 10, 0.18)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= WORLD.width; x += 80) {
+function drawTerrain() {
+  ctx.fillStyle = '#356720';
+  ctx.fillRect(0, 0, CONTENT.rules.worldWidth, CONTENT.rules.worldHeight);
+
+  ctx.strokeStyle = 'rgba(10, 40, 10, 0.22)';
+  ctx.lineWidth = 1.2;
+  for (let x = 0; x <= CONTENT.rules.worldWidth; x += 80) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
-    ctx.lineTo(x, WORLD.height);
+    ctx.lineTo(x, CONTENT.rules.worldHeight);
     ctx.stroke();
   }
-  for (let y = 0; y <= WORLD.height; y += 80) {
+  for (let y = 0; y <= CONTENT.rules.worldHeight; y += 80) {
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.lineTo(WORLD.width, y);
+    ctx.lineTo(CONTENT.rules.worldWidth, y);
     ctx.stroke();
   }
 
-  for (let i = 0; i < 50; i += 1) {
-    const x = (i * 233) % WORLD.width;
-    const y = (i * 347) % WORLD.height;
-    ctx.fillStyle = i % 3 === 0 ? '#244814' : '#3f7426';
-    ctx.beginPath();
-    ctx.arc(x, y, 14 + (i % 5) * 5, 0, Math.PI * 2);
-    ctx.fill();
+  for (let i = 0; i < 120; i += 1) {
+    const x = (i * 149) % CONTENT.rules.worldWidth;
+    const y = (i * 197) % CONTENT.rules.worldHeight;
+    ctx.fillStyle = i % 4 === 0 ? '#2a5318' : '#3d7426';
+    ctx.fillRect(x, y, 14, 14);
   }
 }
 
-function drawStorm() {
-  const storm = gameState.storm;
+function drawStorm(storm) {
   ctx.save();
   ctx.fillStyle = 'rgba(65, 152, 255, 0.08)';
   ctx.beginPath();
-  ctx.rect(0, 0, WORLD.width, WORLD.height);
+  ctx.rect(0, 0, CONTENT.rules.worldWidth, CONTENT.rules.worldHeight);
   ctx.arc(storm.x, storm.y, storm.radius, 0, Math.PI * 2, true);
   ctx.fill('evenodd');
-
   ctx.strokeStyle = 'rgba(93, 205, 255, 0.45)';
   ctx.lineWidth = 8;
   ctx.beginPath();
@@ -446,91 +280,119 @@ function drawStorm() {
   ctx.restore();
 }
 
-function drawLoot() {
-  for (const item of gameState.loot) {
-    const pulse = Math.sin(item.pulse) * 2;
+function drawStructures(structures) {
+  for (const structure of structures) {
+    ctx.fillStyle = structure.fill;
+    ctx.fillRect(structure.x, structure.y, structure.width, structure.height);
+    ctx.fillStyle = structure.roof;
+    ctx.fillRect(structure.x + 12, structure.y + 12, structure.width - 24, structure.height - 24);
+    ctx.strokeStyle = '#261408';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(structure.x, structure.y, structure.width, structure.height);
+    ctx.fillStyle = '#fff8dd';
+    ctx.font = '700 18px Baloo 2';
+    ctx.textAlign = 'center';
+    ctx.fillText(structure.label, structure.x + structure.width / 2, structure.y + structure.height / 2 + 6);
+  }
+}
+
+function drawBuilds(builds) {
+  for (const build of builds) {
+    ctx.fillStyle = build.fill;
+    ctx.fillRect(build.x, build.y, build.width, build.height);
+    ctx.strokeStyle = build.stroke;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(build.x, build.y, build.width, build.height);
+    ctx.fillStyle = '#f9edc9';
+    ctx.fillRect(build.x, build.y - 10, build.width * (build.health / build.maxHealth), 6);
+  }
+}
+
+function drawPickups(pickups) {
+  for (const pickup of pickups) {
+    const data = CONTENT.pickups[pickup.kind];
+    ctx.fillStyle = data.color;
     ctx.beginPath();
-    ctx.fillStyle = item.kind === 'ammo' ? '#ffd166' : item.kind === 'shield' ? '#67e8f9' : item.kind === 'medkit' ? '#fb7185' : '#b6e45f';
-    ctx.arc(item.x, item.y, item.radius + pulse, 0, Math.PI * 2);
+    ctx.arc(pickup.x, pickup.y, pickup.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(20, 20, 20, 0.8)';
+    ctx.fillStyle = '#122016';
     ctx.font = '700 12px Inter';
     ctx.textAlign = 'center';
-    ctx.fillText(item.kind[0].toUpperCase(), item.x, item.y + 4);
+    ctx.fillText(data.label[0], pickup.x, pickup.y + 4);
   }
 }
 
-function drawWalls() {
-  for (const wall of gameState.walls) {
-    ctx.fillStyle = '#7a4b23';
-    ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-    ctx.strokeStyle = '#301706';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+function drawPlayers(players) {
+  for (const player of players) {
+    drawCharacter(player, getSkin(player.skinId), getPickaxe(player.pickaxeId), player.id === state.playerId);
   }
 }
 
-function drawCharacter(entity, isPlayer = false) {
+function drawBots(bots) {
+  for (const bot of bots) {
+    drawCharacter(bot, {
+      bodyColor: bot.color,
+      accentColor: '#23150a',
+      outlineColor: '#ffffff',
+      name: bot.name,
+    }, CONTENT.cosmetics.pickaxes[0], false);
+  }
+}
+
+function drawCharacter(entity, skin, pickaxe, isLocalPlayer) {
   if (!entity.alive) return;
   ctx.save();
   ctx.translate(entity.x, entity.y);
   ctx.rotate(entity.angle || 0);
-
-  ctx.strokeStyle = '#1f160d';
+  ctx.strokeStyle = pickaxe.handleColor || '#7a4b23';
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(entity.radius + 20, 0);
+  ctx.lineTo(entity.radius + 16, 0);
   ctx.stroke();
-
+  ctx.fillStyle = pickaxe.headColor || '#d8e2f0';
+  ctx.fillRect(entity.radius + 8, -4, 10, 8);
   ctx.rotate(-(entity.angle || 0));
-  ctx.fillStyle = entity.color;
+
+  ctx.fillStyle = skin.bodyColor;
   ctx.beginPath();
   ctx.arc(0, 0, entity.radius, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#23150a';
+  ctx.strokeStyle = skin.accentColor;
   ctx.lineWidth = 4;
   ctx.stroke();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(-5, -6, 4, 0, Math.PI * 2);
-  ctx.arc(5, -6, 4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#101010';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(0, 5, 8, 0.1, Math.PI - 0.1);
-  ctx.stroke();
-
-  if (isPlayer) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  if (isLocalPlayer) {
+    ctx.strokeStyle = skin.outlineColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, entity.radius + 6, 0, Math.PI * 2);
     ctx.stroke();
   }
-
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(-5, -6, 4, 0, Math.PI * 2);
+  ctx.arc(5, -6, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#101010';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 5, 8, 0.15, Math.PI - 0.15);
+  ctx.stroke();
   ctx.restore();
 
-  const barWidth = entity.radius * 2.4;
-  const x = entity.x - barWidth / 2;
-  const y = entity.y - entity.radius - 20;
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(x, y, barWidth, 8);
+  ctx.fillRect(entity.x - 26, entity.y - entity.radius - 22, 52, 8);
   ctx.fillStyle = '#8ded41';
-  ctx.fillRect(x, y, barWidth * Math.max(0, entity.health) / 100, 8);
+  ctx.fillRect(entity.x - 26, entity.y - entity.radius - 22, 52 * (entity.health / 100), 8);
+  ctx.fillStyle = '#fff8dd';
+  ctx.font = '700 14px Inter';
+  ctx.textAlign = 'center';
+  ctx.fillText(entity.name, entity.x, entity.y - entity.radius - 30);
 }
 
-function drawEntities() {
-  for (const bot of gameState.bots) drawCharacter(bot, false);
-  drawCharacter(gameState.player, true);
-}
-
-function drawBullets() {
+function drawBullets(bullets) {
   ctx.fillStyle = '#fff6cc';
-  for (const bullet of gameState.bullets) {
+  for (const bullet of bullets) {
     ctx.beginPath();
     ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -555,76 +417,102 @@ function drawCrosshair() {
   ctx.restore();
 }
 
-function drawMenuBackdrop() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawMap();
-  ctx.save();
-  ctx.fillStyle = 'rgba(9, 14, 8, 0.18)';
+function drawSplashText(message) {
+  ctx.fillStyle = 'rgba(0,0,0,0.36)';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.restore();
+  ctx.fillStyle = '#fff8dd';
+  ctx.font = '700 28px Baloo 2';
+  ctx.textAlign = 'center';
+  ctx.fillText(message, canvas.width / 2, canvas.height / 2);
 }
 
-function gameLoop(timestamp) {
-  const dt = Math.min(0.032, (timestamp - lastTime) / 1000 || 0.016);
-  lastTime = timestamp;
-
-  if (!gameState || !gameState.started) {
-    drawMenuBackdrop();
-    requestAnimationFrame(gameLoop);
-    return;
-  }
-
-  if (!gameState.over) {
-    gameState.buildCooldown = Math.max(0, gameState.buildCooldown - dt);
-    updatePlayer(dt);
-    updateBots(dt);
-    updateBullets(dt);
-    updateStorm(dt);
-    syncHud();
-  }
-
-  drawWorld();
-  requestAnimationFrame(gameLoop);
+function getSkin(id) {
+  return CONTENT.cosmetics.skins.find((skin) => skin.id === id) ?? CONTENT.cosmetics.skins[0];
 }
 
-playButton.addEventListener('click', () => spawnGame());
+function getPickaxe(id) {
+  return CONTENT.cosmetics.pickaxes.find((pickaxe) => pickaxe.id === id) ?? CONTENT.cosmetics.pickaxes[0];
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+ui.playButton.addEventListener('click', () => {
+  ui.menuOverlay.classList.add('hidden');
+  toggleLocker(false);
+});
+ui.lockerToggle.addEventListener('click', () => toggleLocker());
+ui.lockerClose.addEventListener('click', () => toggleLocker(false));
+ui.connectButton.addEventListener('click', connect);
 
 for (const button of document.querySelectorAll('.mode-button')) {
   button.addEventListener('click', () => {
-    mode = button.dataset.mode;
+    input.requestedMode = button.dataset.mode;
     for (const sibling of document.querySelectorAll('.mode-button')) {
       sibling.classList.toggle('selected', sibling === button);
     }
-    statusText.textContent = `${mode.toUpperCase()} queued`;
+    sendInput();
   });
 }
 
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
-  keys.add(key);
-
-  if (key === 'e') placeWall();
-  if (key === 'r') restartToMenu('Returned to lobby');
+  if (key === 'w') input.up = true;
+  if (key === 's') input.down = true;
+  if (key === 'a') input.left = true;
+  if (key === 'd') input.right = true;
+  if (key === ' ') input.shooting = true;
+  if (key === 'e') input.build = true;
+  if (key === 'l') toggleLocker();
+  sendInput();
 });
 
 window.addEventListener('keyup', (event) => {
-  keys.delete(event.key.toLowerCase());
+  const key = event.key.toLowerCase();
+  if (key === 'w') input.up = false;
+  if (key === 's') input.down = false;
+  if (key === 'a') input.left = false;
+  if (key === 'd') input.right = false;
+  if (key === ' ') input.shooting = false;
+  sendInput();
 });
 
 canvas.addEventListener('mousemove', (event) => {
   const rect = canvas.getBoundingClientRect();
   pointer.x = ((event.clientX - rect.left) / rect.width) * canvas.width;
   pointer.y = ((event.clientY - rect.top) / rect.height) * canvas.height;
+  const worldPoint = screenToWorld(pointer.x, pointer.y);
+  const me = getLocalPlayer();
+  if (!me) return;
+  input.angle = Math.atan2(worldPoint.y - me.y, worldPoint.x - me.x);
+  sendInput();
 });
 
 canvas.addEventListener('mousedown', () => {
-  pointer.down = true;
+  input.shooting = true;
+  sendInput();
 });
 window.addEventListener('mouseup', () => {
-  pointer.down = false;
+  input.shooting = false;
+  sendInput();
 });
 
-window.addEventListener('resize', () => drawMenuBackdrop());
+window.addEventListener('blur', () => {
+  input.up = false;
+  input.down = false;
+  input.left = false;
+  input.right = false;
+  input.shooting = false;
+  sendInput();
+});
 
-restartToMenu('Choose a mode and press Play');
-requestAnimationFrame(gameLoop);
+window.addEventListener('beforeunload', () => {
+  disconnect(true);
+});
+
+renderLocker();
+updateEventFeed();
+connect();
+requestAnimationFrame(draw);
+setInterval(sendInput, 1000 / 20);

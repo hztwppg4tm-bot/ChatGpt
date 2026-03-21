@@ -1,22 +1,35 @@
 # Stormforge Royale
 
-An original browser-based 2D top-down battle royale prototype inspired by arcade survival shooters and the menu layout from the provided reference image.
+Stormforge Royale is an original browser-based 2D top-down battle royale prototype with:
 
-## Features
+- a clear square-grid map
+- a real-time multiplayer Node server using built-in HTTP + SSE updates
+- a simple locker with one default skin and one default pickaxe
+- config-driven build pieces and static world buildings that are easy to expand later
 
-- Stylized lobby/menu with solo, duos, and squad selection
-- Top-down arena combat with mouse aiming and WASD movement
-- AI bots that roam, chase, and shoot
-- Shrinking storm circle that damages everyone outside the safe zone
-- Pickups for ammo, shield, healing, and building materials
-- Simple wall-building mechanic for instant cover
+## Content customization
+
+Everything you asked to make easy to change lives in `content.js`:
+
+- `CONTENT.cosmetics.skins` for player skins
+- `CONTENT.cosmetics.pickaxes` for pickaxe cosmetics
+- `CONTENT.buildingPieces` for player-built walls/boxes
+- `CONTENT.worldStructures` for map buildings/POIs
+
+You can add more skins, pickaxes, and build pieces by appending new objects to those arrays.
 
 ## Run locally
 
-Because the project is dependency-free, you can open `index.html` directly in a browser or serve it locally:
-
 ```bash
-python3 -m http.server 4173
+npm start
 ```
 
-Then visit <http://localhost:4173>.
+Then open <http://localhost:4173> in multiple browser tabs/windows to test multiplayer.
+
+## Controls
+
+- `WASD` move
+- `Mouse` aim
+- `Click` or `Space` shoot
+- `E` place your selected build piece
+- `L` open or close the locker
